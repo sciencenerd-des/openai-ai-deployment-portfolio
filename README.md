@@ -76,6 +76,24 @@ constrained to the `ExtractedInvoice` schema, and may call the `validate_gstin`
 function tool to self-check GST numbers. One-click deploy via [`render.yaml`](render.yaml)
 or the included [`Dockerfile`](Dockerfile).
 
+### Usage limits on a public deploy
+
+The API has no sign-in, so a public live deploy would let anyone spend your
+OpenAI credit. `app/guards.py` adds limits that are on by default:
+
+| Variable | Default | What it limits |
+| --- | --- | --- |
+| `BDI_LIVE_CALLS_PER_DAY` | `200` | Live model calls per day, shared by everyone |
+| `BDI_RATE_LIMIT_PER_MINUTE` | `30` | `POST /api/*` requests per client per minute |
+| `BDI_MAX_UPLOAD_BYTES` | `5242880` | Size of each uploaded image (PNG, JPEG, WebP or GIF only) |
+| `BDI_MAX_TEXT_CHARS` | `20000` | Length of text sent for analysis |
+| `BDI_TRUST_PROXY_HEADERS` | off | Use `X-Forwarded-For` to tell clients apart behind a proxy |
+
+Set a limit to `0` to switch it off. Limits are kept in memory per process.
+Behind a proxy with `BDI_TRUST_PROXY_HEADERS` off, all clients share one
+per-minute limit. Also set a monthly spend limit on the OpenAI project that
+holds the key.
+
 ## What it checks (the "audit brain")
 
 | Check | Severity | Example |
