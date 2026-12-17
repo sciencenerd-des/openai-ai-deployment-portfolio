@@ -44,8 +44,22 @@ def _env_int(name: str, default: int) -> int:
 
 REQUESTS_PER_MINUTE = _env_int("BDI_RATE_LIMIT_PER_MINUTE", 30)
 LIVE_CALLS_PER_DAY = _env_int("BDI_LIVE_CALLS_PER_DAY", 200)
-# Upper bound on model invocations (agent turns) for one document extraction.
-MODEL_CALLS_PER_EXTRACTION = max(1, _env_int("BDI_MAX_MODEL_TURNS", 4))
+# The Agents SDK's own turn limit when a run is given no lower one.
+SDK_DEFAULT_MAX_TURNS = 10
+
+
+def model_calls_limit(configured: int) -> int:
+    """Model invocations (agent turns) one document extraction may use.
+
+    ``0`` switches this app's per-document cap off, like the other limits. The
+    run then stops at the Agents SDK's own default of 10 turns, and that is
+    what each document reserves from the daily budget, so the daily cap still
+    holds.
+    """
+    return configured if configured > 0 else SDK_DEFAULT_MAX_TURNS
+
+
+MODEL_CALLS_PER_EXTRACTION = model_calls_limit(_env_int("BDI_MAX_MODEL_TURNS", 4))
 MAX_UPLOAD_BYTES = _env_int("BDI_MAX_UPLOAD_BYTES", 5 * 1024 * 1024)
 MAX_TEXT_CHARS = _env_int("BDI_MAX_TEXT_CHARS", 20_000)
 # Only trust X-Forwarded-For when the app sits behind a proxy you control.

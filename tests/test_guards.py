@@ -128,6 +128,26 @@ def test_budget_exhausted_returns_429(live_mode, monkeypatch):
     assert live_mode["runs"] == []
 
 
+def test_zero_model_turn_limit_switches_the_app_cap_off():
+    assert guards.model_calls_limit(3) == 3
+    # 0 means no app cap: the SDK's own limit applies, never a 1-call cap that
+    # would break an extraction needing a tool call and a final answer.
+    assert guards.model_calls_limit(0) == guards.SDK_DEFAULT_MAX_TURNS
+
+
+def test_zero_model_turn_limit_lets_tool_call_extractions_finish(live_mode, monkeypatch):
+    budget = guards.DailyBudget(limit=100)
+    monkeypatch.setattr(guards, "live_budget", budget)
+    monkeypatch.setattr(guards, "MODEL_CALLS_PER_EXTRACTION", guards.model_calls_limit(0))
+    live_mode["model_calls"] = 2  # validate_gstin tool call, then the answer
+
+    r = client.post("/api/analyze", data={"text": "normal invoice"})
+
+    assert r.status_code == 200
+    assert live_mode["runs"] == [guards.SDK_DEFAULT_MAX_TURNS]
+    assert budget.used == 2
+
+
 def test_rejects_oversized_upload(monkeypatch):
     monkeypatch.setattr(guards, "MAX_UPLOAD_BYTES", 10)
     r = client.post("/api/analyze", files={"file": ("a.png", b"x" * 11, "image/png")})
