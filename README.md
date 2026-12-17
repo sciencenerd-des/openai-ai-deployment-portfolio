@@ -68,13 +68,14 @@ make run         # open http://localhost:8000  (type "dirty" in the box to see f
 ```bash
 cp .env.example .env      # add your OPENAI_API_KEY
 pip install -r requirements.txt
-make run
+uvicorn app.main:app --env-file .env --host 127.0.0.1
 ```
 
 In live mode the agent reads an uploaded image with `gpt-4o-mini` (vision),
 constrained to the `ExtractedInvoice` schema, and may call the `validate_gstin`
-function tool to self-check GST numbers. One-click deploy via [`render.yaml`](render.yaml)
-or the included [`Dockerfile`](Dockerfile).
+function tool to self-check GST numbers. The [Render blueprint](render.yaml) is
+for the public mock-only demo. See the [private pilot runbook](docs/pilot-access.md)
+for a separate authorized live environment using the included [Dockerfile](Dockerfile).
 
 ### Usage limits on a public deploy
 
