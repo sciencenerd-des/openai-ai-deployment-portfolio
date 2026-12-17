@@ -87,6 +87,34 @@ Compares purchase-register lines with GSTR-2B lines and returns reconciliation s
 
 See the OpenAPI schema at `/docs` for the exact request model.
 
+## Excel downloads
+
+- `POST /api/export/invoice`: send the `AnalysisReport` JSON returned by
+  `/api/analyze`. The workbook contains an invoice summary, line items, and audit findings.
+- `POST /api/export/reconciliation`: send the `ReconReport` JSON returned by
+  `/api/reconcile`. The workbook contains a summary, matches with both invoice
+  references and tax deltas, and the input rows linked by match ID.
+  Use `?sample=true` when passing the synthetic sample.
+
+```bash
+curl -fsS -F 'text=dirty invoice' http://localhost:8000/api/analyze |
+  curl -fsS -H 'Content-Type: application/json' --data-binary @- \
+    http://localhost:8000/api/export/invoice -o invoice.xlsx
+
+curl -fsS http://localhost:8000/api/reconcile/sample |
+  curl -fsS -H 'Content-Type: application/json' --data-binary @- \
+    'http://localhost:8000/api/export/reconciliation?sample=true' -o reconciliation-sample.xlsx
+```
+
+Export posts only the report you are viewing to the same BharatDoc service.
+It does not resend the original upload, rerun analysis, make model calls, or
+save exports on the server. The response is marked `no-store`. Text fields
+(including invoice numbers and GSTINs) stay text, with no executable formulas
+or automatic hyperlinks; monetary amounts stay numeric. Bodies over 1 MiB
+receive `413`; invalid reports, overlong cells, non-finite numbers, and reports
+above 5,000 data rows per sheet receive `422`. The regular API POST rate limit
+also applies. The workbook is for human review, not for filing or proof of ITC.
+
 ## `POST /api/followups`
 
 Creates vendor follow-up email drafts from a reconciliation report.

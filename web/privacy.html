@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data and privacy notice | BharatDoc</title>
+  <style>
+    :root {color-scheme:dark;font:16px/1.65 system-ui,sans-serif;background:#0c1010;color:#edf3ee}
+    *, *::before, *::after {box-sizing:border-box}
+    body {margin:0;padding:clamp(1.25rem,5vw,3.5rem)}
+    main {max-width:44rem;margin:auto;overflow-wrap:anywhere}
+    .tag {color:#9bdbb6;text-transform:uppercase;font-size:.82rem;letter-spacing:.09em;font-weight:700}
+    h1 {font-size:clamp(2rem,7vw,3rem);line-height:1.1;margin:.7rem 0 1rem}
+    h2 {font-size:1.22rem;margin:1.8rem 0 .5rem}
+    p {color:#c6d5cc;margin:.5rem 0}
+    a {color:#b8edcd}
+    :focus-visible {outline:2px solid #c5f2d8;outline-offset:3px}
+    .notice {padding:.9rem 1rem;border:1px solid #587866;border-radius:.7rem;background:#16251d}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="tag">Bharat Doc Intelligence</div>
+    <h1>Data and privacy notice</h1>
+    <p class="notice"><strong>Public demo: use synthetic examples only.</strong>
+      Do not submit real invoices, notices, GST credentials, or customer information. A sign-in page
+      alone does not authorize you to submit another person's or business's data.</p>
+
+    <h2>What the app processes</h2>
+    <p>When you upload a file, paste text, or send reconciliation data, the BharatDoc server receives it
+      to produce the result. Inputs can include business and contact details, GSTINs, dates, line items,
+      and amounts. In mock mode, invoice extraction returns a synthetic result and does not send the
+      input to a model provider. Reconciliation and other deterministic checks run on the BharatDoc server.</p>
+
+    <h2>When live extraction is enabled</h2>
+    <p>An operator-configured live instance sends the invoice image and/or pasted text to the OpenAI
+      API to extract fields. BharatDoc disables its Agents SDK traces for extraction and requests that
+      API responses not be stored for retrieval. This is not zero data retention:
+      <a href="https://developers.openai.com/api/docs/guides/your-data">OpenAI's API data controls</a>
+      describe abuse-monitoring and other retention exceptions. Standard abuse-monitoring logs can be
+      retained for up to 30 days, with exceptions. Ask your pilot operator what settings apply before
+      submitting any business data.</p>
+
+    <h2>Files, browser and sign-in</h2>
+    <p>BharatDoc does not store submitted documents in an application database. The upload framework
+      may make a temporary copy while processing a file. Results remain visible in the page until you
+      navigate away, reload or replace them. Files you download are copies you control. Hosting services
+      may keep metadata such as IP addresses, paths, status codes and timing. The workbench loads fonts
+      from Google Fonts; sign-in and this notice do not require those resources.</p>
+    <p>Private audit history is off by default. If your pilot operator enables it, a summary is saved
+      only when you select <strong>Save summary</strong>. It contains the amounts, document and source
+      types, currency and finding codes, plus save and expiry times. It does not save files, raw
+      extracted text, invoice numbers, GSTINs, names or line items. Summaries are private to the
+      provisioned sign-in, and the workbench shows its configured retention (1 to 30 days). You can
+      also delete a summary earlier. The server operator can access the underlying private storage;
+      ask the operator what host-level backups or snapshots exist.</p>
+    <p>If your pilot requires sign-in, its operator assigns a username and configures a salted password
+      hash. The app uses one necessary, secure session cookie. Sessions expire after 30 minutes of
+      inactivity, after eight hours at most, on sign-out or when the service restarts. This version
+      has no self-service accounts, analytics cookies or payment forms.</p>
+
+    <h2>Questions and requests</h2>
+    <p>For a private pilot, contact the operator who issued your invitation through that same private
+      channel. For general demo questions, see the
+      <a href="https://github.com/sciencenerd-des/openai-ai-deployment-portfolio">project repository</a>.
+      Do not post invoices, credentials or personal information in a public issue.</p>
+    <p><a href="/">Back to BharatDoc</a></p>
+  </main>
+</body>
+</html>

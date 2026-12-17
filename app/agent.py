@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import base64
 
-from agents import Agent, Runner, function_tool
+from agents import Agent, ModelSettings, RunConfig, Runner, function_tool
 
 from .config import settings
 from .schemas import ExtractedInvoice
@@ -47,6 +47,7 @@ def build_agent() -> "Agent":
         name="Bharat Doc Intelligence",
         instructions=INSTRUCTIONS,
         model=settings.model,
+        model_settings=ModelSettings(store=False),
         tools=[validate_gstin],
         output_type=ExtractedInvoice,
     )
@@ -79,6 +80,7 @@ async def run_extraction(
         })
 
     result = await Runner.run(
-        agent, [{"role": "user", "content": content}], max_turns=max_turns
+        agent, [{"role": "user", "content": content}], max_turns=max_turns,
+        run_config=RunConfig(tracing_disabled=True),
     )
     return result.final_output_as(ExtractedInvoice), len(result.raw_responses)

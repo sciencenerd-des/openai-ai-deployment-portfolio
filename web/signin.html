@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Private pilot sign-in | BharatDoc</title>
+  <style>
+    :root {color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#0c1010;color:#edf3ee}
+    *, *::before, *::after {box-sizing:border-box}
+    body {min-height:100svh;display:grid;place-items:center;margin:0;padding:1.25rem}
+    main {width:min(100%,27rem);padding:clamp(1.25rem,5vw,2.25rem);border:1px solid #3d5147;border-radius:1rem;background:#151d19}
+    .tag {color:#9bdbb6;text-transform:uppercase;font-size:.82rem;letter-spacing:.09em;font-weight:700}
+    h1 {font-size:clamp(1.7rem,7vw,2.1rem);line-height:1.12;margin:.5rem 0}
+    p {color:#c6d5cc}
+    form {display:grid;gap:.6rem;margin:1.25rem 0}
+    label {font-weight:600}
+    input,button {width:100%;min-height:2.9rem;border-radius:.55rem;padding:.5rem .75rem;font:inherit}
+    input {margin-bottom:.4rem;color:#f3faf5;background:#0d130f;border:1px solid #65796c}
+    button {font-weight:750;color:#0b1a12;background:#a0e4bc;border:1px solid #a0e4bc;cursor:pointer}
+    :focus-visible {outline:2px solid #c5f2d8;outline-offset:3px}
+    a {color:#b8edcd}
+    .notice {color:#ffd5ca;background:#37201a;border:1px solid #a86253;padding:.65rem .75rem;border-radius:.5rem}
+    .small {font-size:.9rem}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="tag">Bharat Doc Intelligence</div>
+    <h1>Sign in to the pilot</h1>
+    <p>Access is by invitation. Use the credentials provided by your pilot operator.</p>
+    <!-- SIGNIN_ERROR -->
+    <form method="post" action="/signin">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" maxlength="512" required>
+      <button type="submit">Sign in</button>
+    </form>
+    <p class="small"><a href="/privacy">How BharatDoc handles data</a></p>
+  </main>
+</body>
+</html>

@@ -68,18 +68,21 @@ make run         # open http://localhost:8000  (type "dirty" in the box to see f
 ```bash
 cp .env.example .env      # add your OPENAI_API_KEY
 pip install -r requirements.txt
-make run
+uvicorn app.main:app --env-file .env --host 127.0.0.1
 ```
 
 In live mode the agent reads an uploaded image with `gpt-4o-mini` (vision),
 constrained to the `ExtractedInvoice` schema, and may call the `validate_gstin`
-function tool to self-check GST numbers. One-click deploy via [`render.yaml`](render.yaml)
-or the included [`Dockerfile`](Dockerfile).
+function tool to self-check GST numbers. The [Render blueprint](render.yaml) is
+for the public mock-only demo. See the [private pilot runbook](docs/pilot-access.md)
+for a separate authorized live environment using the included [Dockerfile](Dockerfile).
 
 ### Usage limits on a public deploy
 
-The API has no sign-in, so a public live deploy would let anyone spend your
-OpenAI credit. `app/guards.py` adds limits that are on by default:
+The public demo should stay in mock mode. A separate HTTPS pilot can enable
+[invite-only access](docs/pilot-access.md), with an in-app privacy notice at
+`/privacy`. Do not enable live mode on the public demo. On an instance where
+sign-in is disabled, anyone can reach the API and use live-model credit. `app/guards.py` adds limits that are on by default:
 
 | Variable | Default | What it limits |
 | --- | --- | --- |
@@ -123,6 +126,11 @@ The research-backed compliance features run fully offline in mock mode:
 - `POST /api/analyze/batch` runs the existing extraction/audit pipeline over up
   to 25 text snippets; `POST /api/analyze/batch-files` handles up to 10 uploads.
 - The UI exposes the sample as ITC and workflow panels with raw JSON for review.
+- After a successful invoice analysis or reconciliation sample load, use
+  **Download invoice Excel** or **Download reconciliation Excel**. The workbooks
+  preserve numeric amounts and text identifiers. The UI's reconciliation is
+  still sample-only; API callers can export their own structured recon reports.
+  See the [export endpoints](docs/api-reference.md#excel-downloads).
 
 ## Eval results
 
