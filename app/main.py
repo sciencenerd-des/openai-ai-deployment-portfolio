@@ -18,9 +18,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
+from . import guards
 from .config import settings
 from .compliance import check_prefile_mismatch, draft_vendor_followups, triage_notice
 from .pipeline import analyze
@@ -47,6 +48,27 @@ app = FastAPI(
 )
 
 
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    if request.method == "POST" and request.url.path.startswith("/api/"):
+        retry_after = guards.request_limiter.hit(guards.client_key(request))
+        if retry_after is not None:
+            return JSONResponse(
+                {"detail": "Too many requests. Please wait a minute and try again."},
+                status_code=429,
+                headers={"Retry-After": str(int(retry_after))},
+            )
+    return await call_next(request)
+
+
+@app.exception_handler(guards.LiveBudgetExceeded)
+async def live_budget_handler(request: Request, exc: guards.LiveBudgetExceeded) -> JSONResponse:
+    return JSONResponse(
+        {"detail": "The daily limit for live analysis has been reached. Try again tomorrow."},
+        status_code=429,
+    )
+
+
 @app.get("/api/health")
 def health() -> dict:
     return {"status": "ok", "mode": settings.mode, "model": settings.model}
@@ -57,8 +79,10 @@ async def analyze_endpoint(
     file: UploadFile | None = File(default=None),
     text: str | None = Form(default=None),
 ) -> AnalysisReport:
-    image_bytes = await file.read() if file is not None else None
-    mime = (file.content_type if file else None) or "image/png"
+    guards.check_text(text)
+    image_bytes, mime = (None, "image/png")
+    if file is not None:
+        image_bytes, mime = await guards.read_image(file)
     return analyze(image_bytes=image_bytes, text=text, mime=mime)
 
 
@@ -99,6 +123,8 @@ def prefile_check_endpoint(payload: PrefileCheckRequest) -> PrefileCheckResult:
 
 @app.post("/api/analyze/batch", response_model=list[AnalysisReport])
 def batch_analyze_endpoint(payload: BatchAnalyzeRequest) -> list[AnalysisReport]:
+    for text in payload.texts:
+        guards.check_text(text)
     return [analyze(text=text) for text in payload.texts]
 
 
@@ -106,11 +132,8 @@ def batch_analyze_endpoint(payload: BatchAnalyzeRequest) -> list[AnalysisReport]
 async def batch_analyze_files_endpoint(
     files: list[UploadFile] = File(...),
 ) -> list[AnalysisReport]:
-    reports: list[AnalysisReport] = []
-    for file in files[:10]:
-        image_bytes = await file.read()
-        reports.append(analyze(image_bytes=image_bytes, mime=file.content_type or "image/png"))
-    return reports
+    images = [await guards.read_image(file) for file in files[:10]]
+    return [analyze(image_bytes=data, mime=mime) for data, mime in images]
 
 
 @app.get("/", response_model=None)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 
 from .config import settings
+from .guards import consume_live_call
 from .compliance import get_gstin_status, verify_irn
 from .mock import mock_extract
 from .schemas import AnalysisReport, Anomaly, ExtractedInvoice
@@ -18,6 +19,8 @@ from .validators import score_confidence, validate_document
 def _extract(image_bytes: bytes | None, text: str | None, mime: str) -> ExtractedInvoice:
     if settings.use_mock:
         return mock_extract(text)
+    # Every live call spends OpenAI credit, so count it against the daily cap.
+    consume_live_call()
     # Lazy import: only needed in live mode.
     from .agent import run_extraction
 

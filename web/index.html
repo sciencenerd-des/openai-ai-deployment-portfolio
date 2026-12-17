@@ -619,7 +619,7 @@ function renderReport(rep) {
       <div class="conf">
         <div class="conf-top"><span>Confidence</span><b>${Math.round(rep.confidence*100)}%</b></div>
         <div class="cbar"><div class="cfill" id="cf"></div></div>
-        <div class="conf-sub"><span>${an.length} anomal${an.length===1?'y':'ies'}</span><span>${ex.document_type?.replace(/_/g,' ')||'—'}</span><span>${ex.detected_language||'—'}</span></div>
+        <div class="conf-sub"><span>${an.length} anomal${an.length===1?'y':'ies'}</span><span>${esc(ex.document_type?.replace(/_/g,' ')||'—')}</span><span>${esc(ex.detected_language||'—')}</span></div>
       </div>
     </div>
     <div class="cb">
