@@ -59,9 +59,13 @@ def _data_url(image_bytes: bytes, mime: str = "image/png") -> str:
 
 async def run_extraction(
     *, image_bytes: bytes | None = None, text: str | None = None,
-    mime: str = "image/png",
-) -> ExtractedInvoice:
-    """Run the agent on an image and/or text and return structured output."""
+    mime: str = "image/png", max_turns: int = 4,
+) -> tuple[ExtractedInvoice, int]:
+    """Run the agent on an image and/or text.
+
+    Returns the structured output and the number of model calls the run made.
+    ``max_turns`` caps those calls (one turn is one model invocation).
+    """
     agent = build_agent()
 
     content: list[dict] = []
@@ -74,5 +78,7 @@ async def run_extraction(
             "detail": "high",
         })
 
-    result = await Runner.run(agent, [{"role": "user", "content": content}])
-    return result.final_output_as(ExtractedInvoice)
+    result = await Runner.run(
+        agent, [{"role": "user", "content": content}], max_turns=max_turns
+    )
+    return result.final_output_as(ExtractedInvoice), len(result.raw_responses)

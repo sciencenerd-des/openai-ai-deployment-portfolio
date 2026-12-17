@@ -45,17 +45,87 @@ def test_daily_budget_caps_live_calls():
     assert guards.DailyBudget(limit=0).consume()  # 0 switches the cap off
 
 
-def test_live_budget_exhaustion_returns_429(monkeypatch):
-    def exhausted():
-        raise guards.LiveBudgetExceeded()
+LIVE = type("S", (), {"use_mock": False, "mode": "live"})()
 
-    monkeypatch.setattr("app.pipeline.consume_live_call", exhausted)
-    monkeypatch.setattr(
-        "app.pipeline.settings",
-        type("S", (), {"use_mock": False, "mode": "live"})(),
-    )
+
+@pytest.fixture
+def live_mode(monkeypatch):
+    """Pretend live mode with a fake agent that records how it was called."""
+    import sys
+    import types
+
+    from app.mock import mock_extract
+
+    calls = {"runs": [], "model_calls": 2, "fail": False}
+
+    async def fake_run_extraction(*, image_bytes=None, text=None, mime="image/png", max_turns=4):
+        calls["runs"].append(max_turns)
+        if calls["fail"]:
+            raise RuntimeError("model error")
+        return mock_extract(text), calls["model_calls"]
+
+    fake_agent = types.ModuleType("app.agent")
+    fake_agent.run_extraction = fake_run_extraction
+    monkeypatch.setitem(sys.modules, "app.agent", fake_agent)
+    monkeypatch.setattr("app.pipeline.settings", LIVE)
+    monkeypatch.setattr("app.main.settings", LIVE)
+    monkeypatch.setattr(guards, "MODEL_CALLS_PER_EXTRACTION", 4)
+    return calls
+
+
+def test_budget_counts_each_model_call_not_each_extraction(live_mode, monkeypatch):
+    budget = guards.DailyBudget(limit=100)
+    monkeypatch.setattr(guards, "live_budget", budget)
+    live_mode["model_calls"] = 3  # e.g. a tool call and two more turns
+
     r = client.post("/api/analyze", data={"text": "normal invoice"})
+
+    assert r.status_code == 200
+    assert live_mode["runs"] == [4]  # the agent run is capped at the allowance
+    assert budget.used == 3  # charged for the calls made, unused ones returned
+
+
+def test_failed_extraction_counts_its_whole_allowance(live_mode, monkeypatch):
+    budget = guards.DailyBudget(limit=100)
+    monkeypatch.setattr(guards, "live_budget", budget)
+    live_mode["fail"] = True
+
+    with pytest.raises(RuntimeError):
+        client.post("/api/analyze", data={"text": "normal invoice"})
+
+    assert budget.used == 4
+
+
+def test_batch_reserves_whole_allowance_before_any_work(live_mode, monkeypatch):
+    budget = guards.DailyBudget(limit=6)  # covers one document (4), not two (8)
+    monkeypatch.setattr(guards, "live_budget", budget)
+
+    r = client.post("/api/analyze/batch", json={"texts": ["normal invoice", "dirty"]})
+
     assert r.status_code == 429
+    assert live_mode["runs"] == []  # nothing was sent to the model
+    assert budget.used == 0
+
+
+def test_batch_within_budget_returns_unused_calls(live_mode, monkeypatch):
+    budget = guards.DailyBudget(limit=8)
+    monkeypatch.setattr(guards, "live_budget", budget)
+
+    r = client.post("/api/analyze/batch", json={"texts": ["normal invoice", "dirty"]})
+
+    assert r.status_code == 200
+    assert len(r.json()) == 2
+    assert budget.used == 4  # two documents x two model calls each
+
+
+def test_budget_exhausted_returns_429(live_mode, monkeypatch):
+    budget = guards.DailyBudget(limit=3)  # less than one extraction's allowance
+    monkeypatch.setattr(guards, "live_budget", budget)
+
+    r = client.post("/api/analyze", data={"text": "normal invoice"})
+
+    assert r.status_code == 429
+    assert live_mode["runs"] == []
 
 
 def test_rejects_oversized_upload(monkeypatch):
@@ -89,3 +159,20 @@ def test_forwarded_header_only_trusted_when_enabled(monkeypatch):
     assert guards.client_key(Req()) == "10.0.0.1"
     monkeypatch.setattr(guards, "TRUST_PROXY_HEADERS", True)
     assert guards.client_key(Req()) == "1.2.3.4"
+
+
+def test_live_image_upload_runs_outside_the_event_loop(live_mode, monkeypatch):
+    budget = guards.DailyBudget(limit=100)
+    monkeypatch.setattr(guards, "live_budget", budget)
+
+    r = client.post(
+        "/api/analyze/batch-files",
+        files=[
+            ("files", ("a.png", b"img-a", "image/png")),
+            ("files", ("b.png", b"img-b", "image/png")),
+        ],
+    )
+
+    assert r.status_code == 200
+    assert len(live_mode["runs"]) == 2
+    assert budget.used == 4

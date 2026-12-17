@@ -16,9 +16,11 @@ POST /api/analyze/batch-files -> analyze up to 10 uploaded files
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
 from . import guards
@@ -69,6 +71,20 @@ async def live_budget_handler(request: Request, exc: guards.LiveBudgetExceeded) 
     )
 
 
+def _analyze_all(documents: list[dict]) -> list[AnalysisReport]:
+    """Analyse documents after reserving the request's whole live-model allowance.
+
+    The reservation is refused before any model work starts if the daily budget
+    cannot cover every document, so a rejected request never spends credit.
+    Runs synchronously: async endpoints call it in a worker thread, because live
+    extraction drives the agent with ``asyncio.run``, which cannot run inside the
+    server's event loop.
+    """
+    reservation = nullcontext() if settings.use_mock else guards.reserve_live_calls(len(documents))
+    with reservation:
+        return [analyze(**document) for document in documents]
+
+
 @app.get("/api/health")
 def health() -> dict:
     return {"status": "ok", "mode": settings.mode, "model": settings.model}
@@ -83,7 +99,10 @@ async def analyze_endpoint(
     image_bytes, mime = (None, "image/png")
     if file is not None:
         image_bytes, mime = await guards.read_image(file)
-    return analyze(image_bytes=image_bytes, text=text, mime=mime)
+    reports = await run_in_threadpool(
+        _analyze_all, [{"image_bytes": image_bytes, "text": text, "mime": mime}]
+    )
+    return reports[0]
 
 
 @app.get("/api/reconcile/sample", response_model=ReconReport)
@@ -125,7 +144,7 @@ def prefile_check_endpoint(payload: PrefileCheckRequest) -> PrefileCheckResult:
 def batch_analyze_endpoint(payload: BatchAnalyzeRequest) -> list[AnalysisReport]:
     for text in payload.texts:
         guards.check_text(text)
-    return [analyze(text=text) for text in payload.texts]
+    return _analyze_all([{"text": text} for text in payload.texts])
 
 
 @app.post("/api/analyze/batch-files", response_model=list[AnalysisReport])
@@ -133,7 +152,9 @@ async def batch_analyze_files_endpoint(
     files: list[UploadFile] = File(...),
 ) -> list[AnalysisReport]:
     images = [await guards.read_image(file) for file in files[:10]]
-    return [analyze(image_bytes=data, mime=mime) for data, mime in images]
+    return await run_in_threadpool(
+        _analyze_all, [{"image_bytes": data, "mime": mime} for data, mime in images]
+    )
 
 
 @app.get("/", response_model=None)
