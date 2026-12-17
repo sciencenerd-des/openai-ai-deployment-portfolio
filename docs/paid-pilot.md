@@ -4,7 +4,9 @@
 
 ## First paid offer (proposal, not a price list)
 
-One CA firm, one named reviewer, one GST period, and up to 25 consented invoices over a two-week pilot. Deliver a reviewed Excel audit workbook and one review call. Keep the pilot invite-only; no GSTN login, filing, ITC certification, automated emails or automatic renewal. Customer-facing promises and price require operator approval. Before settlement, price the time needed for human checks, provider fees, taxes, hosting and bounded model usage. Review actual effort and corrections before proposing a subscription.
+**Proposed starting quote: ₹7,500 one time for the full two-week pilot**, subject to operator sign-off and applicable tax treatment. No auto-renewal, public price listing or payment link.
+
+One CA firm, one named reviewer, one GSTIN, one GST period, and up to 25 consented invoices over a two-week pilot. Deliver a reviewed Excel audit workbook and one review call. Keep the pilot invite-only; no GSTN login, filing, ITC certification, automated emails or automatic renewal. Customer-facing promises and price require operator approval. This is a pricing hypothesis, not a measured market rate: at most three hours of operator review and handover at an internal ₹2,500/hour planning rate. Check the initial synthetic rehearsal's timing, hosting and provider fees before quoting. If the agreed scope costs more to deliver, revise the scope or price instead of charging a surprise fee. Review actual effort and corrections before proposing a subscription.
 
 Set up a **private** HTTPS environment separate from the public synthetic demo. Offer Excel export rather than saved history in the first pilot; don't advertise storage, team access, or self-service billing. Confirm which reconciliation workflows are available and describe sample-only UI honestly; no promise of a live GSTN feed. If the private environment needs paid infrastructure or higher model spend, stop for operator approval.
 
