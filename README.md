@@ -78,8 +78,10 @@ or the included [`Dockerfile`](Dockerfile).
 
 ### Usage limits on a public deploy
 
-The API has no sign-in, so a public live deploy would let anyone spend your
-OpenAI credit. `app/guards.py` adds limits that are on by default:
+The public demo should stay in mock mode. A separate HTTPS pilot can enable
+[invite-only access](docs/pilot-access.md), with an in-app privacy notice at
+`/privacy`. Do not enable live mode on the public demo. On an instance where
+sign-in is disabled, anyone can reach the API and use live-model credit. `app/guards.py` adds limits that are on by default:
 
 | Variable | Default | What it limits |
 | --- | --- | --- |

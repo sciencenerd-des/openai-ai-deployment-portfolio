@@ -27,6 +27,7 @@ from . import guards
 from .config import settings
 from .compliance import check_prefile_mismatch, draft_vendor_followups, triage_notice
 from .pipeline import analyze
+from .pilot_access import install_pilot_access, load_pilot_config
 from .reconciliation import reconcile, sample_reconciliation_report
 from .schemas import (
     AnalysisReport,
@@ -41,6 +42,7 @@ from .schemas import (
 )
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+PILOT_CONFIG = load_pilot_config()
 
 app = FastAPI(
     title="Bharat Doc Intelligence",
@@ -61,6 +63,10 @@ async def rate_limit_middleware(request: Request, call_next):
                 headers={"Retry-After": str(int(retry_after))},
             )
     return await call_next(request)
+
+
+# Install after the general API limiter, so auth runs before protected API processing.
+install_pilot_access(app, WEB_DIR, PILOT_CONFIG)
 
 
 @app.exception_handler(guards.LiveBudgetExceeded)
@@ -87,7 +93,10 @@ def _analyze_all(documents: list[dict]) -> list[AnalysisReport]:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "mode": settings.mode, "model": settings.model}
+    status = {"status": "ok", "mode": settings.mode, "model": settings.model}
+    if PILOT_CONFIG is not None:
+        status["pilot_auth"] = True
+    return status
 
 
 @app.post("/api/analyze", response_model=AnalysisReport)

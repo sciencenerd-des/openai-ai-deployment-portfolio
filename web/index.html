@@ -522,7 +522,11 @@
     <span id="foot-mode">Mock mode — no key required.</span>
     <a href="https://openai-ai-deployment-portfolio.onrender.com">Live demo</a>
     <a href="https://github.com/sciencenerd-des/openai-ai-deployment-portfolio">Source</a>
-    <a href="docs/TUTORIAL.md">Tutorial</a>
+    <a href="https://github.com/sciencenerd-des/openai-ai-deployment-portfolio/blob/main/docs/TUTORIAL.md">Tutorial</a>
+    <a href="/privacy">Privacy</a>
+    <form id="pilot-signout" action="/signout" method="post" hidden>
+      <button type="submit" class="btn btn-sec">Sign out</button>
+    </form>
   </div>
 </footer>
 
@@ -534,8 +538,12 @@ const fmt = n => n == null ? '—' : Number(n).toLocaleString('en-IN', {minimumF
 const inr = n => n == null ? '—' : '₹' + fmt(n);
 
 async function api(url, opts, fb) {
-  try { const r = await fetch(url, opts); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
-  catch (e) { return typeof fb === 'function' ? fb(e) : fb; }
+  try {
+    const r = await fetch(url, opts);
+    if (r.status === 401 && r.headers.get('X-BharatDoc-Pilot') === 'signin') window.location.replace('/signin');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } catch (e) { return typeof fb === 'function' ? fb(e) : fb; }
 }
 function load(btn) { btn.classList.add('loading'); btn.disabled = true; }
 function unload(btn) { btn.classList.remove('loading'); btn.disabled = false; }
@@ -567,11 +575,16 @@ function mockRecon() {
 /* health */
 (async () => {
   const h = await api('/api/health', undefined, {mode:'mock', model:'—'});
+  $('pilot-signout').hidden = !h.pilot_auth;
   const s = $('status'); s.className = 'status ' + h.mode;
   $('status-t').textContent = h.mode === 'live' ? 'Live' : 'Mock';
   $('status-m').textContent = h.model;
   $('foot-mode').textContent = h.mode === 'live' ? 'Live mode · ' + h.model : 'Mock mode — no key required.';
 })();
+
+window.addEventListener('pageshow', event => {
+  if (event.persisted && !$('pilot-signout').hidden) window.location.reload();
+});
 
 /* tabs */
 function activateTab(name) {
