@@ -7,6 +7,8 @@ GET  /api/health    -> {status, mode}
 POST /api/analyze   -> multipart (file) and/or form field `text` -> AnalysisReport
 GET  /api/reconcile/sample -> deterministic sample ReconReport
 POST /api/reconcile -> JSON purchase register + GSTR-2B lines -> ReconReport
+POST /api/export/invoice -> XLSX from an existing AnalysisReport
+POST /api/export/reconciliation -> XLSX from an existing ReconReport
 POST /api/followups -> draft supplier follow-up emails from a ReconReport
 POST /api/notices/triage -> classify a notice and draft a reviewed reply
 POST /api/prefile-check -> compare GSTR-1 and GSTR-3B values
@@ -19,13 +21,15 @@ from __future__ import annotations
 from contextlib import nullcontext
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import ValidationError
 
 from . import guards
 from .config import settings
 from .compliance import check_prefile_mismatch, draft_vendor_followups, triage_notice
+from .exports import ExportLimit, MAX_EXPORT_BYTES, MIME_XLSX, invoice_xlsx, reconciliation_xlsx
 from .pipeline import analyze
 from .reconciliation import reconcile, sample_reconciliation_report
 from .schemas import (
@@ -117,6 +121,45 @@ def reconcile_endpoint(payload: ReconcileRequest) -> ReconReport:
         purchase_register=payload.purchase_register,
         gstr2b=payload.gstr2b,
     )
+
+
+async def _export_body(request: Request, model: type[AnalysisReport] | type[ReconReport]):
+    # Stream to enforce the cap before buffering/validating; Content-Length is
+    # not necessary and cannot bypass the limit. Don't echo rejected invoice data.
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_EXPORT_BYTES:
+            raise HTTPException(413, "Report exceeds the 1 MiB Excel export limit.")
+        body.extend(chunk)
+    try:
+        return model.model_validate_json(body, strict=True)
+    except ValidationError:
+        raise HTTPException(422, "Expected a valid report JSON body.") from None
+
+
+def _export_response(writer, report, filename, **options) -> Response:
+    try:
+        content = writer(report, **options)
+    except (ExportLimit, UnicodeEncodeError):
+        raise HTTPException(422, "Report has too many rows or values Excel cannot represent.") from None
+    return Response(content, media_type=MIME_XLSX, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
+@app.post("/api/export/invoice", response_class=Response)
+async def export_invoice_endpoint(request: Request) -> Response:
+    report = await _export_body(request, AnalysisReport)
+    return await run_in_threadpool(_export_response, invoice_xlsx, report, "bharatdoc-invoice.xlsx")
+
+
+@app.post("/api/export/reconciliation", response_class=Response)
+async def export_recon_endpoint(request: Request, sample: bool = False) -> Response:
+    report = await _export_body(request, ReconReport)
+    filename = "bharatdoc-reconciliation-sample.xlsx" if sample else "bharatdoc-reconciliation.xlsx"
+    return await run_in_threadpool(_export_response, reconciliation_xlsx, report, filename, sample=sample)
 
 
 @app.post("/api/followups", response_model=list[DraftEmail])

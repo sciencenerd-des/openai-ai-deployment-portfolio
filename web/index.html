@@ -147,6 +147,11 @@
       display:inline-flex; align-items:center; justify-content:center; gap:8px;
       transition:background .14s, border-color .14s, opacity .14s; white-space:nowrap;
     }
+    .export-bar {
+      display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px;
+      padding:12px 16px; border-top:1px solid var(--b2);
+    }
+    .export-status { color:var(--fg2); font-size:12px; }
     .btn:disabled { opacity:.5; cursor:default; }
     .btn-primary { background:var(--fg); color:#08080a; padding:9px 15px; }
     .btn-primary:hover:not(:disabled) { background:#fff; }
@@ -428,6 +433,10 @@
           <p>Submit an invoice to see the extraction and the deterministic GST audit.</p>
         </div>
       </div>
+      <div class="export-bar">
+        <button type="button" class="btn btn-sec" id="invoice-xlsx" disabled>Download invoice Excel</button>
+        <span class="export-status" id="invoice-xlsx-status" role="status"></span>
+      </div>
     </div>
   </div>
 </div>
@@ -452,6 +461,10 @@
         <div class="t">No data loaded</div>
         <p>Load the sample period to see matched, missing, and mismatched invoices with ITC verdicts.</p>
       </div>
+    </div>
+    <div class="export-bar">
+      <button type="button" class="btn btn-sec" id="recon-xlsx" disabled>Download reconciliation Excel</button>
+      <span class="export-status" id="recon-xlsx-status" role="status"></span>
     </div>
   </div>
 </div>
@@ -539,6 +552,60 @@ async function api(url, opts, fb) {
 }
 function load(btn) { btn.classList.add('loading'); btn.disabled = true; }
 function unload(btn) { btn.classList.remove('loading'); btn.disabled = false; }
+
+/* Export the displayed server report, not the original document or a rerun. */
+function excelDownload(id, url, filename) {
+  const button = $(id), status = $(id + '-status');
+  let report = null, downloading = false;
+  const sync = () => { button.disabled = !report || downloading; };
+  button.addEventListener('click', async () => {
+    if (!report || downloading) return;
+    const snapshot = report;
+    downloading = true;
+    sync();
+    status.textContent = 'Preparing Excel file…';
+    try {
+      const response = await fetch(url, {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(snapshot)
+      });
+      if (!response.ok) {
+        if (response.status === 413 || response.status === 422) {
+          throw new Error('This report is too large or contains values Excel cannot export.');
+        }
+        if (response.status === 429) throw new Error('Too many requests. Try again in a minute.');
+        throw new Error('Excel download failed. Try again.');
+      }
+      if (!response.headers.get('content-type')?.startsWith(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      )) throw new Error('Excel download is unavailable on this server.');
+      const file = await response.blob();
+      if (report !== snapshot) return;
+      const href = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 30_000);
+      status.textContent = 'Excel download started.';
+    } catch (error) {
+      if (report === snapshot) status.textContent = error.message || 'Excel download failed.';
+    } finally {
+      downloading = false;
+      sync();
+    }
+  });
+  return (next, message = '') => {
+    report = next;
+    status.textContent = message;
+    sync();
+  };
+}
+const setInvoiceExport = excelDownload('invoice-xlsx', '/api/export/invoice', 'bharatdoc-invoice.xlsx');
+const setReconExport = excelDownload(
+  'recon-xlsx', '/api/export/reconciliation?sample=true', 'bharatdoc-reconciliation-sample.xlsx'
+);
 
 /* mock fallbacks */
 const CLEAN = { document_type:'tax_invoice', invoice_number:'INV-2024-0042', invoice_date:'2024-11-18', supplier_name:'Saraswati Traders', supplier_gstin:'27AAPFU0939F1ZV', buyer_name:'Bharat Kirana Store', buyer_gstin:'27AACCM1234C1Z2', place_of_supply:'Maharashtra (27)', currency:'INR', detected_language:'en', line_items:[{description:'Basmati Rice 25kg', hsn_sac:'1006', quantity:4, unit_price:1450, amount:5800},{description:'Sunflower Oil 15L', hsn_sac:'1512', quantity:3, unit_price:1980, amount:5940}], subtotal:11740, total_tax:587, grand_total:12327, tax_breakup:{taxable_value:11740, cgst:293.5, sgst:293.5, igst:0} };
@@ -652,12 +719,21 @@ function renderReport(rep) {
 
 $('run').addEventListener('click', async () => {
   const b = $('run'); load(b); $('run-l').textContent = 'Analyzing'; $('run-h').textContent = 'Reading document…';
+  setInvoiceExport(null);
   try {
     const fd = new FormData();
     if (fi.files[0]) fd.append('file', fi.files[0]);
     if ($('ta').value) fd.append('text', $('ta').value);
-    renderReport(await api('/api/analyze', {method:'POST', body:fd}, () => mockReport($('ta').value)));
-    $('run-h').textContent = 'Done.';
+    const report = await api('/api/analyze', {method:'POST', body:fd}, null);
+    if (report) {
+      renderReport(report);
+      setInvoiceExport(report);
+      $('run-h').textContent = 'Done.';
+    } else {
+      renderReport(mockReport($('ta').value));
+      $('run-h').textContent = 'Analysis unavailable. Showing a synthetic example, not your document.';
+      setInvoiceExport(null, 'Excel export is unavailable for this fallback example.');
+    }
   } catch (e) { $('run-h').textContent = 'Error: ' + e.message; }
   finally { unload(b); $('run-l').textContent = 'Analyze'; }
 });
@@ -702,7 +778,13 @@ function renderRecon(rep) {
 }
 $('rload').addEventListener('click', async () => {
   const b = $('rload'); load(b); $('rload-l').textContent = 'Loading';
-  try { renderRecon(await api('/api/reconcile/sample', undefined, mockRecon())); }
+  setReconExport(null);
+  try {
+    const report = await api('/api/reconcile/sample', undefined, null);
+    renderRecon(report || mockRecon());
+    if (report) setReconExport(report, 'Synthetic sample, not filing data.');
+    else setReconExport(null, 'Showing a fallback example. Excel export is unavailable.');
+  }
   catch (e) { $('recon').innerHTML = `<div class="cb"><div class="note error"><span class="nd"></span><span>${esc(e.message)}</span></div></div>`; }
   finally { unload(b); $('rload-l').textContent = 'Reload sample'; }
 });
