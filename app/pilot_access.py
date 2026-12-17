@@ -62,6 +62,10 @@ class Credential:
         salt = secrets.token_bytes(16)
         return cls(salt, _password_digest(password, salt))
 
+    def history_owner(self, username: str) -> str:
+        # A newly provisioned hash cannot inherit any previous account's data.
+        return hashlib.sha256(b"bharatdoc-history-v1\0" + username.encode("ascii") + self.salt + self.digest).hexdigest()
+
     def matches(self, password: str) -> bool:
         return hmac.compare_digest(self.digest, _password_digest(password, self.salt))
 
@@ -183,11 +187,14 @@ def install_pilot_access(app: FastAPI, web_dir: Path, config: PilotConfig | None
         token = request.cookies.get(COOKIE_NAME, "")
         safe = method in {"GET", "HEAD"}
         auth_write = method == "POST" and path == "/signin"
-        if (not safe and (auth_write or sessions.get(token, monotonic(), touch=False))
-                and request.headers.get("origin") != config.origin):
+        now = monotonic()
+        session = sessions.get(token, now, touch=False)
+        if not safe and (auth_write or session) and request.headers.get("origin") != config.origin:
             response = JSONResponse({"detail": "Request must come from this pilot site."}, 403)
-        elif ((safe and path in PUBLIC_READS) or auth_write
-              or sessions.get(token, monotonic())):
+        elif (safe and path in PUBLIC_READS) or auth_write or session:
+            if session is not None:
+                session.last_seen = now
+                request.state.pilot_history_owner = config.users[session.user].history_owner(session.user)
             response = await call_next(request)
         elif (method, path) in PUBLIC:
             response = RedirectResponse("/signin", status_code=303)

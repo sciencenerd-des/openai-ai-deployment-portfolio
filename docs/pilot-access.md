@@ -54,4 +54,33 @@ instance without a shared identity/session and rate-limit service.
   again before opening the pilot to clients. Never re-use the public demo URL.
 - For a multi-customer product, add managed identity/MFA, tenant isolation,
   account lifecycle and durable audit events, and separately design any report
-  history or retention workflow. No app-owned document history is added here.
+  history or retention workflow. Do not use this test workspace as a formal filing or audit-log system.
+
+## Optional private audit history
+
+Off unless `BDI_HISTORY_DB` is set. A workspace starts only with pilot sign-in
+enabled and a **single Linux worker**. Use an operator-owned private durable
+volume if an approved pilot needs persistence across restarts. Do not enable it
+on the public demo, or on a shared mount. No free persistent volume is assumed
+and no hosted storage is configured by this change.
+
+- Create an absolute, non-symlink directory owned by the application process
+  with mode `0700`; put `audit.sqlite3` inside it and set `BDI_HISTORY_DB` to
+  that absolute path. The app creates a new database as `0600` and refuses a
+  shared directory, symlink, hard link or incorrectly owned/permitted file.
+- Set `BDI_HISTORY_RETENTION_DAYS` to 1 through 30 (default 7). A signed-in
+  reviewer explicitly saves a summary, then can list their own summaries and
+  delete any of them. The server accepts only typed amounts, currency,
+  document/source modes and allowlisted finding codes and severities. It does
+  not accept uploads, arbitrary text, party identifiers, invoice numbers or
+  line-item data. A saved summary is not signed proof that an audit occurred.
+- Expired summaries are hidden immediately, purged on start and then every
+  minute while running. SQLite secure deletion is enabled; this does not purge
+  underlying filesystem snapshots, provider backups or operator-managed copies.
+  Verify the host's backup and access controls before using any client data.
+- Workspaces are keyed to the **provisioned credential generation**, not just
+  the username. Reissuing a password creates an empty workspace and prevents
+  access to old records; the old summaries expire on schedule. Delete summaries
+  before offboarding where needed. This is not shared firm storage, teammate
+  access, managed encryption, or durable identity. Use an encrypted volume and
+  separate approved tenant storage before moving beyond a restricted pilot.

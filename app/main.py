@@ -24,6 +24,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
 from . import guards
+from .audit_history import history_lifespan, install_history, load_history
 from .config import settings
 from .compliance import check_prefile_mismatch, draft_vendor_followups, triage_notice
 from .pipeline import analyze
@@ -43,9 +44,11 @@ from .schemas import (
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 PILOT_CONFIG = load_pilot_config()
+AUDIT_HISTORY = load_history(pilot_enabled=PILOT_CONFIG is not None)
 
 app = FastAPI(
     title="Bharat Doc Intelligence",
+    lifespan=history_lifespan(AUDIT_HISTORY) if AUDIT_HISTORY else None,
     version="0.1.0",
     description="Multimodal GST-document understanding for Indian SMBs, "
                 "built on the OpenAI Agents SDK + Responses API.",
@@ -67,6 +70,7 @@ async def rate_limit_middleware(request: Request, call_next):
 
 # Install after the general API limiter, so auth runs before protected API processing.
 install_pilot_access(app, WEB_DIR, PILOT_CONFIG)
+install_history(app, AUDIT_HISTORY)
 
 
 @app.exception_handler(guards.LiveBudgetExceeded)
@@ -96,6 +100,8 @@ def health() -> dict:
     status = {"status": "ok", "mode": settings.mode, "model": settings.model}
     if PILOT_CONFIG is not None:
         status["pilot_auth"] = True
+    if AUDIT_HISTORY is not None:
+        status["history_retention_days"] = AUDIT_HISTORY.retention_days
     return status
 
 

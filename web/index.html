@@ -270,6 +270,12 @@
     .emeta { font-size:11px; color:var(--fg4); margin-top:5px; display:flex; align-items:center; gap:9px; }
     .ebody { font-size:12.5px; color:var(--fg2); margin-top:11px; padding-top:11px; border-top:1px solid var(--b); line-height:1.65; }
 
+    .history { margin-top:16px; }
+    .history p { color:var(--fg2); }
+    .history ul { list-style:none; padding:0; margin:12px 0 0; }
+    .history li { border-top:1px solid var(--b); padding:12px 0; display:flex; gap:10px 16px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .history li span { display:block; margin-top:2px; }
+    .history li > div { min-width:0; overflow-wrap:anywhere; }
     footer { border-top:1px solid var(--b); margin-top:28px; }
     .foot-in { max-width:1200px; margin:0 auto; padding:22px 28px; font-size:12px; color:var(--fg4); display:flex; gap:18px; flex-wrap:wrap; }
     footer a { color:var(--fg3); text-decoration:none; }
@@ -430,6 +436,15 @@
       </div>
     </div>
   </div>
+  <section class="card history" id="history-panel" aria-labelledby="history-title" hidden>
+    <div class="cb">
+      <h2 class="sec" id="history-title">Private audit history</h2>
+      <p id="history-hint"></p>
+      <button type="button" class="btn btn-sec" id="save-audit" disabled>Save summary</button>
+      <p id="history-status" role="status"></p>
+      <ul id="history-rows" aria-label="Saved audit summaries"></ul>
+    </div>
+  </section>
 </div>
 
 <!-- ── RECONCILIATION ── -->
@@ -538,13 +553,128 @@ const fmt = n => n == null ? '—' : Number(n).toLocaleString('en-IN', {minimumF
 const inr = n => n == null ? '—' : '₹' + fmt(n);
 
 async function api(url, opts, fb) {
+  if (url === '/api/analyze') {
+    summaryRevision += 1;
+    setPendingSummary(null);
+  }
   try {
     const r = await fetch(url, opts);
-    if (r.status === 401 && r.headers.get('X-BharatDoc-Pilot') === 'signin') window.location.replace('/signin');
+    if (needsPilotSignin(r)) return null;
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    return await r.json();
+    const report = await r.json();
+    if (url === '/api/analyze') setPendingSummary(report);
+    return report;
   } catch (e) { return typeof fb === 'function' ? fb(e) : fb; }
 }
+function needsPilotSignin(response) {
+  if (response.status === 401 && response.headers.get('X-BharatDoc-Pilot') === 'signin') {
+    window.location.replace('/signin');
+    return true;
+  }
+  return false;
+}
+
+const auditCodes = new Set([
+  'gstin_invalid','missing_supplier_gstin','line_amount_mismatch','subtotal_mismatch',
+  'grand_total_mismatch','mixed_tax_heads','cgst_sgst_asymmetry','gstin_cancelled',
+  'gstin_unverified','gstin_name_mismatch','irn_mismatch'
+]);
+const auditSeverity = new Set(['info','warning','error']);
+let pendingSummary = null;
+let summaryRevision = 0;
+function setPendingSummary(report) {
+  pendingSummary = report;
+  $('save-audit').disabled = !report;
+}
+function historyProjection(report) {
+  const invoice = report.extracted;
+  const findings = new Map();
+  for (const item of report.anomalies || []) {
+    if (auditCodes.has(item.code) && auditSeverity.has(item.severity)) {
+      findings.set(item.code + ':' + item.severity, { code:item.code, severity:item.severity });
+    }
+  }
+  const amount = n => Number.isFinite(n) ? n : null;
+  return {
+    mode: report.mode, document_type: invoice.document_type,
+    currency: /^[A-Z]{3}$/.test(invoice.currency) ? invoice.currency : null,
+    subtotal: amount(invoice.subtotal), total_tax: amount(invoice.total_tax), total: amount(invoice.grand_total),
+    findings: [...findings.values()],
+  };
+}
+async function historyRequest(path, opts) {
+  const response = await fetch(path, opts);
+  if (needsPilotSignin(response)) throw new Error('Sign in again to view or save history.');
+  if (!response.ok) {
+    if (response.status === 409) throw new Error('History is full. Delete a summary or wait for it to expire.');
+    throw new Error('History request failed. Please try again.');
+  }
+  return response.status === 204 ? null : await response.json();
+}
+const historyTime = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short', timeZone:'UTC'});
+const historyDate = seconds => historyTime.format(seconds * 1000) + ' UTC';
+async function loadHistory() {
+  const rows = await historyRequest('/api/history');
+  const list = $('history-rows');
+  list.replaceChildren();
+  if (!rows.length) {
+    const empty = document.createElement('li');
+    empty.textContent = 'No saved audit summaries.';
+    list.append(empty);
+  }
+  for (const row of rows) {
+    const item = document.createElement('li');
+    const block = document.createElement('div');
+    const title = document.createElement('strong');
+    const s = row.summary;
+    title.textContent = 'Audit ' + row.id.slice(-6) + ' · ' + s.mode + ' · ' + s.document_type.replaceAll('_',' ');
+    block.append(title);
+    const amount = document.createElement('span');
+    amount.textContent = 'Total: ' + (s.total == null ? '—' : (s.currency ? s.currency + ' ' : '') + fmt(s.total));
+    block.append(amount);
+    const findings = document.createElement('span');
+    findings.textContent = s.findings.length ?
+      s.findings.map(f => f.severity + ': ' + f.code.replaceAll('_',' ')).join('; ') : 'No saved findings';
+    block.append(findings);
+    const dates = document.createElement('span');
+    dates.textContent = 'Saved ' + historyDate(row.saved_at) + ' · Expires ' + historyDate(row.expires_at);
+    block.append(dates);
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'btn btn-sec'; remove.textContent = 'Delete';
+    remove.setAttribute('aria-label', 'Delete audit ' + row.id.slice(-6));
+    remove.addEventListener('click', async () => {
+      if (!window.confirm('Delete this saved audit summary?')) return;
+      remove.disabled = true;
+      try {
+        await historyRequest('/api/history/' + encodeURIComponent(row.id), {method:'DELETE'});
+        $('history-status').textContent = 'Summary deleted.';
+        await loadHistory();
+      } catch (e) { $('history-status').textContent = e.message; }
+      finally { remove.disabled = false; if (remove.isConnected) remove.focus(); }
+    });
+    item.append(block, remove);
+    list.append(item);
+  }
+}
+$('save-audit').addEventListener('click', async () => {
+  if (!pendingSummary) return;
+  const snapshot = pendingSummary, revision = summaryRevision;
+  setPendingSummary(null);
+  $('history-status').textContent = 'Saving summary…';
+  try {
+    await historyRequest('/api/history', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(historyProjection(snapshot))
+    });
+    $('history-status').textContent = 'Summary saved.';
+  } catch (e) {
+    $('history-status').textContent = e.message;
+    if (!pendingSummary && summaryRevision === revision) setPendingSummary(snapshot);
+    return;
+  }
+  try { await loadHistory(); }
+  catch { $('history-status').textContent = 'Summary saved. Reload to refresh the list.'; }
+});
+
 function load(btn) { btn.classList.add('loading'); btn.disabled = true; }
 function unload(btn) { btn.classList.remove('loading'); btn.disabled = false; }
 
@@ -576,6 +706,13 @@ function mockRecon() {
 (async () => {
   const h = await api('/api/health', undefined, {mode:'mock', model:'—'});
   $('pilot-signout').hidden = !h.pilot_auth;
+  if (Number.isInteger(h.history_retention_days)) {
+    $('history-panel').hidden = false;
+    $('history-hint').textContent =
+      'Save only amounts, document type and finding codes to this sign-in. No files, text or invoice IDs are saved. Summaries expire after ' +
+      h.history_retention_days + (h.history_retention_days === 1 ? ' day.' : ' days.');
+    loadHistory().catch(e => { $('history-status').textContent = e.message; });
+  }
   const s = $('status'); s.className = 'status ' + h.mode;
   $('status-t').textContent = h.mode === 'live' ? 'Live' : 'Mock';
   $('status-m').textContent = h.model;

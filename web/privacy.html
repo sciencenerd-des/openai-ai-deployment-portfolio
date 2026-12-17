@@ -42,12 +42,18 @@
       submitting any business data.</p>
 
     <h2>Files, browser and sign-in</h2>
-    <p>BharatDoc does not maintain a document database, account history or backups of submitted
-      reports in this version. The upload framework may make a temporary copy while processing a file.
-      Results remain visible in the page until you navigate away, reload or replace them. Files you
-      download are copies you control. Hosting services may keep connection and request metadata
-      such as IP addresses, paths, status codes and timing. The workbench loads fonts from Google Fonts;
-      sign-in and this notice do not require those resources.</p>
+    <p>BharatDoc does not store submitted documents in an application database. The upload framework
+      may make a temporary copy while processing a file. Results remain visible in the page until you
+      navigate away, reload or replace them. Files you download are copies you control. Hosting services
+      may keep metadata such as IP addresses, paths, status codes and timing. The workbench loads fonts
+      from Google Fonts; sign-in and this notice do not require those resources.</p>
+    <p>Private audit history is off by default. If your pilot operator enables it, a summary is saved
+      only when you select <strong>Save summary</strong>. It contains the amounts, document and source
+      types, currency and finding codes, plus save and expiry times. It does not save files, raw
+      extracted text, invoice numbers, GSTINs, names or line items. Summaries are private to the
+      provisioned sign-in, and the workbench shows its configured retention (1 to 30 days). You can
+      also delete a summary earlier. The server operator can access the underlying private storage;
+      ask the operator what host-level backups or snapshots exist.</p>
     <p>If your pilot requires sign-in, its operator assigns a username and configures a salted password
       hash. The app uses one necessary, secure session cookie. Sessions expire after 30 minutes of
       inactivity, after eight hours at most, on sign-out or when the service restarts. This version
