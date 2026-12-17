@@ -126,6 +126,11 @@ The research-backed compliance features run fully offline in mock mode:
 - `POST /api/analyze/batch` runs the existing extraction/audit pipeline over up
   to 25 text snippets; `POST /api/analyze/batch-files` handles up to 10 uploads.
 - The UI exposes the sample as ITC and workflow panels with raw JSON for review.
+- After a successful invoice analysis or reconciliation sample load, use
+  **Download invoice Excel** or **Download reconciliation Excel**. The workbooks
+  preserve numeric amounts and text identifiers. The UI's reconciliation is
+  still sample-only; API callers can export their own structured recon reports.
+  See the [export endpoints](docs/api-reference.md#excel-downloads).
 
 ## Eval results
 

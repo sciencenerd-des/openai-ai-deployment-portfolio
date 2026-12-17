@@ -29,7 +29,7 @@ the app's SQLite file without a storage adapter.
    available volume quota. Create a separate service with **no public domain**,
    no preview environments, and one replica. Authorize only this repository.
    Use the standard root Dockerfile from a reviewed commit containing the
-   sign-in and history changes. Disable
+   sign-in, history, and Excel export changes. Disable
    [GitHub autodeploys](https://docs.railway.com/deployments/github-autodeploys)
    and deploy only reviewed passing commits manually. Do not import or change
    the public Render service.
@@ -85,6 +85,10 @@ the app's SQLite file without a storage adapter.
 - With no cookie, `/` redirects to sign-in and `/api/history`,
   `/api/analyze` and `/api/reconcile/sample` reject access. Assert
   `/api/health` reports mock. Do not allow caller-supplied alternate origins.
+- While signed out, both Excel export endpoints must reject requests. After
+  sign-in, download the synthetic invoice and GSTR-2B sample workbooks and
+  open both before sharing the pilot. Verify that neither download saves a
+  history record.
 - Sign in with two synthetic identities; verify the Secure/HttpOnly session
   cookie and save exactly one synthetic audit summary under the first. The
   second sees an empty history and cannot delete the first user's record.
