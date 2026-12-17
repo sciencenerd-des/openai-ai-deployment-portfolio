@@ -84,6 +84,7 @@ OpenAI credit. `app/guards.py` adds limits that are on by default:
 | Variable | Default | What it limits |
 | --- | --- | --- |
 | `BDI_LIVE_CALLS_PER_DAY` | `200` | Live model calls per day, shared by everyone |
+| `BDI_MAX_MODEL_TURNS` | `4` | Model calls (agent turns) one document may use; each request reserves this many per document before it starts. `0` falls back to the Agents SDK's own limit of 10 |
 | `BDI_RATE_LIMIT_PER_MINUTE` | `30` | `POST /api/*` requests per client per minute |
 | `BDI_MAX_UPLOAD_BYTES` | `5242880` | Size of each uploaded image (PNG, JPEG, WebP or GIF only) |
 | `BDI_MAX_TEXT_CHARS` | `20000` | Length of text sent for analysis |

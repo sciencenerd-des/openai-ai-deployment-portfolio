@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 
 from .config import settings
-from .guards import consume_live_call
+from .guards import extraction_allowance
 from .compliance import get_gstin_status, verify_irn
 from .mock import mock_extract
 from .schemas import AnalysisReport, Anomaly, ExtractedInvoice
@@ -19,14 +19,21 @@ from .validators import score_confidence, validate_document
 def _extract(image_bytes: bytes | None, text: str | None, mime: str) -> ExtractedInvoice:
     if settings.use_mock:
         return mock_extract(text)
-    # Every live call spends OpenAI credit, so count it against the daily cap.
-    consume_live_call()
     # Lazy import: only needed in live mode.
     from .agent import run_extraction
 
-    return asyncio.run(
-        run_extraction(image_bytes=image_bytes, text=text, mime=mime)
-    )
+    # Every model invocation spends OpenAI credit, including the extra agent
+    # turn after a tool call, so the run is capped at the allowance drawn from
+    # the daily budget and charged for the calls it actually made.
+    with extraction_allowance() as allowance:
+        extracted, model_calls = asyncio.run(
+            run_extraction(
+                image_bytes=image_bytes, text=text, mime=mime,
+                max_turns=allowance.max_calls,
+            )
+        )
+        allowance.used = model_calls
+    return extracted
 
 
 def analyze(
