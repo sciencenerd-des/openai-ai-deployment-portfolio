@@ -38,10 +38,12 @@ def test_offline_replays_five_actual_multipart_requests():
 
 
 @pytest.mark.parametrize(("args", "env", "expected"), [
-    (["--live", "--case", "hindi"], {}, "--max-calls 4"),
-    (["--live", "--max-calls", "20"], {"CI": "true"}, "disabled in CI"),
-    (["--live", "--max-calls", "20"], {"USE_MOCK": "1"}, "Unset USE_MOCK"),
-    (["--live", "--max-calls", "20"], {"OPENAI_API_KEY": "ordinary-key"}, "requires a dedicated"),
+    (["--live", "--case", "intra-state"], {}, "--max-calls 4"),
+    (["--live", "--max-calls", "20"], {}, "intra-state first stage"),
+    (["--live", "--case", "hindi", "--max-calls", "4"], {}, "intra-state first stage"),
+    (["--live", "--case", "intra-state", "--max-calls", "4"], {"CI": "true"}, "disabled in CI"),
+    (["--live", "--case", "intra-state", "--max-calls", "4"], {"USE_MOCK": "1"}, "Unset USE_MOCK"),
+    (["--live", "--case", "intra-state", "--max-calls", "4"], {"OPENAI_API_KEY": "ordinary-key"}, "requires a dedicated"),
     ([], {"BDI_PILOT_AUTH": "1"}, "fresh local shell"),
 ])
 def test_live_and_host_guards(args, env, expected):
@@ -79,12 +81,13 @@ def test_modified_fixture_is_rejected(tmp_path, monkeypatch):
         qa.fixtures()
 
 
-def test_live_wiring_with_fake_sdk_http_transport():
+@pytest.mark.parametrize("mismatch", [False, True])
+def test_live_wiring_with_fake_sdk_http_transport(mismatch):
     pytest.importorskip("agents")
     # Fresh process, no credential or actual network request: intercept the SDK
     # request and let its structured-output parser read a synthetic response.
     program = """
-import base64, json, os
+import base64, json, os, sys
 import agents
 try:
     import httpx2 as httpx
@@ -105,10 +108,17 @@ def transport(req):
     assert base64.b64decode(png.split(",")[1]) == qa.fixtures()[0].image
     assert payload["text"]["format"]["type"] == "json_schema"
     assert payload["text"]["format"]["strict"] is True
-    content = qa.truth_document(qa.fixtures()[0].spec).model_dump_json()
+    assert payload["model"] == "gpt-6-luna"
+    assert payload["reasoning"]["effort"] == "none"
+    assert payload["max_output_tokens"] == 1024
+    assert payload["store"] is False
+    content = qa.truth_document(qa.fixtures()[0].spec).model_dump()
+    if sys.argv[1] == "True":
+        content["invoice_number"] = "WRONG"
+    content = json.dumps(content)
     return httpx.Response(200, json={
         "id": "resp_synthetic", "object": "response", "created_at": 1.0,
-        "model": "gpt-4o-mini", "status": "completed", "parallel_tool_calls": False,
+        "model": "gpt-6-luna", "status": "completed", "parallel_tool_calls": False,
         "tool_choice": "auto", "tools": [],
         "output": [{"type": "message", "id": "msg_synthetic", "role": "assistant",
                     "status": "completed", "content": [
@@ -131,13 +141,15 @@ for name in tuple(os.environ):
     if name.lower() in {"all_proxy", "http_proxy", "https_proxy"}:
         os.environ.pop(name)
 os.environ["BDI_QA_OPENAI_API_KEY"] = "synthetic-not-a-real-key"
-assert qa.main(["--live", "--case", "intra-state", "--max-calls", "4"]) == 0
+assert qa.main(["--live", "--case", "intra-state", "--max-calls", "4"]) == int(sys.argv[1] == "True")
 assert len(requests) == 1
 """
-    result = subprocess.run([sys.executable, "-c", program], cwd=ROOT,
+    result = subprocess.run([sys.executable, "-c", program, str(mismatch)], cwd=ROOT,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads(result.stdout)
     assert report["mode"] == "live"
     assert report["process_call_cap"] == 4 and report["budget_units_charged"] == 1
-    assert report["field_metrics"]["overall"]["match_rate"] == 1
+    assert report["output_tokens_cap_for_process"] == 4096
+    assert report["synthetic_quality_gate_passed"] is (not mismatch)
+    assert report["cases"][0]["field_mismatches"] == (["invoice_number"] if mismatch else [])

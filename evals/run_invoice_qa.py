@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 import json
@@ -20,7 +20,12 @@ CASES = frozenset({
     "intra-state", "inter-state", "incorrect-printed-values", "receipt-no-gstin", "hindi",
 })
 MAX_FIXTURE_BYTES = 512 * 1024
+FIRST_STAGE = frozenset({"intra-state"})
+SECOND_STAGE = CASES - FIRST_STAGE
 TURNS_PER_CASE = 4
+PILOT_MODEL = "gpt-6-luna"
+MAX_OUTPUT_TOKENS_PER_CALL = 1024
+NON_VALIDATOR_CODES = {"gstin_cancelled", "gstin_unverified", "gstin_name_mismatch", "irn_mismatch"}
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 MISSING = object()
 
@@ -133,6 +138,7 @@ def configure(*, live: bool, selected: int, model: str) -> None:
     from agents.tracing import set_trace_provider
     from agents.tracing.provider import DefaultTraceProvider
     from openai import AsyncOpenAI, DefaultAsyncHttpxClient
+    from openai.types.shared.reasoning import Reasoning
 
     # Dedicated QA key only; never fall back to a configured deployment key.
     key = os.environ.pop("BDI_QA_OPENAI_API_KEY")
@@ -151,6 +157,22 @@ def configure(*, live: bool, selected: int, model: str) -> None:
         ),
         use_for_tracing=False,
     )
+
+    # This process reaches the actual ASGI handler but never changes hosted
+    # configuration. Bind the QA run to the settings intended for a pilot.
+    from app import agent as live_agent
+
+    original_build_agent = live_agent.build_agent
+
+    def build_qa_agent():
+        agent = original_build_agent()
+        agent.model_settings = replace(
+            agent.model_settings, max_tokens=MAX_OUTPUT_TOKENS_PER_CALL,
+            reasoning=Reasoning(effort="none"), store=False,
+        )
+        return agent
+
+    live_agent.build_agent = build_qa_agent
 
 
 def run(selected: list[Fixture], *, live: bool, model: str) -> tuple[dict, bool]:
@@ -202,6 +224,11 @@ def run(selected: list[Fixture], *, live: bool, model: str) -> tuple[dict, bool]
                     # Registry/IRN warnings are a separate layer from validation of printed fields.
                     entry["missing_expected_validator_codes"] = sorted(truth_codes - app_codes)
                     entry["additional_anomaly_codes"] = sorted(app_codes - truth_codes)
+                    exact_codes = (app_codes - NON_VALIDATOR_CODES) == truth_codes
+                else:
+                    exact_codes = False
+                entry["synthetic_quality_gate_passed"] = verified and all(grades.values()) and exact_codes
+                successful &= entry["synthetic_quality_gate_passed"]
             results.append(entry)
     report = {
         "mode": mode,
@@ -211,6 +238,9 @@ def run(selected: list[Fixture], *, live: bool, model: str) -> tuple[dict, bool]
         "model": model if live else None,
         "process_call_cap": len(selected) * TURNS_PER_CASE if live else 0,
         "budget_units_charged": live_budget.used if live else 0,
+        "output_tokens_cap_per_call": MAX_OUTPUT_TOKENS_PER_CALL if live else 0,
+        "output_tokens_cap_for_process": len(selected) * TURNS_PER_CASE * MAX_OUTPUT_TOKENS_PER_CALL if live else 0,
+        "synthetic_quality_gate_passed": successful if live else None,
         "field_metrics": {
             key: {**value, "match_rate": round(value["matched"] / value["checks"], 4)}
             for key, value in sorted(metrics.items())
@@ -228,13 +258,16 @@ def main(argv=None) -> int:
                         help="Allow paid OpenAI requests for the selected synthetic PNGs only.")
     parser.add_argument("--max-calls", type=int,
                         help="Required with --live: explicit acknowledgement of the maximum calls.")
-    parser.add_argument("--model", default="gpt-4o-mini", help="Vision model ID (live only).")
+    parser.add_argument("--model", default=PILOT_MODEL, choices=[PILOT_MODEL],
+                        help="QA model (live only); no fallback model is used.")
     args = parser.parse_args(argv)
     selected_ids = set(args.case or CASES)
     cap = len(selected_ids) * TURNS_PER_CASE
     if os.environ.get("BDI_PILOT_AUTH", "").strip().lower() not in {"", "0", "false", "no", "off"}:
         parser.error("Run QA in a fresh local shell without the server's BDI_PILOT_AUTH setting.")
     if args.live:
+        if selected_ids not in (FIRST_STAGE, SECOND_STAGE):
+            parser.error("Select the intra-state first stage or explicitly select the other four fixtures.")
         if args.max_calls != cap:
             parser.error(f"--live for this selection requires --max-calls {cap}.")
         if os.environ.get("CI"):
@@ -243,8 +276,6 @@ def main(argv=None) -> int:
             parser.error("Unset USE_MOCK explicitly before requesting --live.")
         if not os.environ.get("BDI_QA_OPENAI_API_KEY", "").strip():
             parser.error("--live requires a dedicated BDI_QA_OPENAI_API_KEY.")
-        if not re.fullmatch(r"[a-zA-Z0-9._-]{1,100}", args.model):
-            parser.error("Invalid --model ID.")
     elif args.max_calls is not None:
         parser.error("--max-calls is only valid with --live.")
     try:

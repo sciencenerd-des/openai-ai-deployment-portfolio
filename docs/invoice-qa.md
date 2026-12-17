@@ -30,14 +30,27 @@ not in Git, command arguments, or logs. Install both requirements files in a
 private virtual environment and unset `USE_MOCK`. Start with one document:
 
 ```bash
-python -m evals.run_invoice_qa --live --case intra-state --max-calls 4
+python -m evals.run_invoice_qa --live --model gpt-6-luna --case intra-state --max-calls 4
 ```
 
-Repeat `--case` to select more fixtures. All five are selected if omitted,
-requiring `--live --max-calls 20`. Four model calls per document are a
-cap, not a target; calls have variable token cost. The runner uses only the
-bundled fixtures, disables client retries and SDK tracing, and refuses live
-mode in CI. Use `--model` to override the model. Synthetic images go to
+Stop if the command exits nonzero or the JSON reports
+`synthetic_quality_gate_passed: false`. Read the case breakdown and review
+anomaly codes before approving further requests. Only after the single-fixture
+gate passes, use these **four other fixtures**, never a fresh 20-call run:
+
+```bash
+python -m evals.run_invoice_qa --live --model gpt-6-luna \
+  --case inter-state --case incorrect-printed-values \
+  --case receipt-no-gstin --case hindi --max-calls 16
+```
+
+The CLI rejects all five fixtures in one live run. It does not track prior
+runs; the operator must stop after a failed first stage. One run of each stage allows at most 4 + 16 = 20 model calls, with no
+automatic retries or fallback model. Each response is limited to 1,024 output
+tokens (20,480 maximum across both stages); input image and prompt usage is
+separately billed. This is not a dollar cap. Check the [Luna model page](https://developers.openai.com/api/docs/models/gpt-6-luna)
+and apply project spend controls independently. CI refuses live mode and the
+local run disables SDK tracing and sends `store: false`. Synthetic images go to
 OpenAI's Responses API; this does not imply zero provider retention. Output
 lists fields and counts, not raw extracted values. No hosted service settings
 change. The optional SDK test in `tests/test_invoice_qa.py` fakes HTTP locally;
@@ -48,7 +61,9 @@ it verifies the request/response wiring and cost limit, not real OCR.
 Live scores compare exact NFC/whitespace-normalized strings, numbers within
 half a paisa, and absent fields against null. Identifiers remain case-sensitive
 and retain leading zeros. Line items are compared in order, with a count check.
-Failed HTTP responses count as missed checks and give a nonzero exit. Extra
+Failed HTTP responses count as missed checks. Any missing or incorrect scored
+field, missing expected anomaly, or unexpected deterministic validator anomaly
+gives a nonzero exit, even when the API responds with HTTP 200. Extra
 registry and IRN annotations are separate from expected deterministic anomalies.
 Five synthetic fixtures are not an accuracy or compliance claim.
 
