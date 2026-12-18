@@ -2,7 +2,7 @@
 
 **Multimodal GST-document understanding for Indian SMBs — built on the OpenAI Agents SDK + Responses API.**
 
-[Hosted UI](https://openai-ai-deployment-portfolio.onrender.com) · [Architecture](docs/architecture.md) · [Tutorial](docs/TUTORIAL.md)
+[Hosted demo](https://openai-ai-deployment-portfolio.vercel.app) · [Architecture](docs/architecture.md) · [Tutorial](docs/TUTORIAL.md)
 
 [Reproduce the offline demo](docs/REVIEWER_GUIDE.md) · [Evaluation scope](docs/eval-report.md)
 
@@ -58,7 +58,7 @@ tests, and evals run with no key and no network.
 
 ```bash
 pip install -r requirements-dev.txt
-make test        # 30 tests, all offline
+make test        # full test suite, all offline
 make eval        # anomaly-detection eval: 100% exact-match on the curated set
 make run         # open http://localhost:8000  (type "dirty" in the box to see flags)
 ```
@@ -73,8 +73,8 @@ uvicorn app.main:app --env-file .env --host 127.0.0.1
 
 In live mode the agent reads an uploaded image with `gpt-4o-mini` (vision),
 constrained to the `ExtractedInvoice` schema, and may call the `validate_gstin`
-function tool to self-check GST numbers. The [Render blueprint](render.yaml) is
-for the public mock-only demo. See the [private pilot runbook](docs/pilot-access.md)
+function tool to self-check GST numbers. The public mock-only demo runs on Vercel; the
+[Render blueprint](render.yaml) is kept as an alternative host. See the [private pilot runbook](docs/pilot-access.md)
 for a separate authorized live environment using the included [Dockerfile](Dockerfile).
 
 ### Usage limits on a public deploy

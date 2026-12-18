@@ -5,7 +5,7 @@ Verified locally on 16 October 2026 with Python 3.12 against source revision
 
 | Check | Observed result | What it measures |
 | --- | --- | --- |
-| `USE_MOCK=1 python -m pytest -q` | 30 tests passed | Covered validators, mock pipeline/API, reconciliation and prototype workflows |
+| `USE_MOCK=1 python -m pytest -q` | 91 passed, 2 skipped (CI on `main`, 2026-12-17) | Covered validators, mock pipeline/API, reconciliation and prototype workflows |
 | `USE_MOCK=1 python -m evals.run_evals` | 7/7 exact matches; precision, recall, F1 = 1.00 | Expected anomaly-code sets on seven curated structured inputs |
 
 ## Reproduce
