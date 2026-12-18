@@ -1,0 +1,287 @@
+{
+  "mode": "tesseract-plus-layout-rules",
+  "ocr_engine": "tesseract 5.5.0",
+  "languages": "eng+hin",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.16",
+  "scope": "Calibrated synthetic-layout baseline, not BharatDoc live model or held-out accuracy.",
+  "repeats_per_case": 3,
+  "provider_calls": 0,
+  "provider_cost_usd": 0,
+  "local_compute_cost_measured": false,
+  "aggregate": {
+    "fields_checked": 97,
+    "fields_matched": 67,
+    "fields_missing": 25,
+    "fields_wrong": 5,
+    "expected_anomaly_code_occurrences": 4,
+    "missed_anomaly_code_occurrences": 0,
+    "extra_anomaly_code_occurrences": 2,
+    "median_local_ms": 657.3
+  },
+  "cases": [
+    {
+      "case": "intra-state",
+      "layout": "clean digital",
+      "fields_checked": 24,
+      "fields_matched": 21,
+      "field_errors": {
+        "document_type": {
+          "expected": "tax_invoice",
+          "observed": null,
+          "error": "missing"
+        },
+        "supplier_name": {
+          "expected": "Fictional Indigo Bench QA",
+          "observed": null,
+          "error": "missing"
+        },
+        "buyer_gstin": {
+          "expected": null,
+          "observed": null,
+          "error": "missing"
+        }
+      },
+      "expected_validator_codes": [],
+      "observed_validator_codes": [],
+      "missed_validator_codes": [],
+      "extra_validator_codes": [],
+      "oracle_missed_validator_codes": [],
+      "oracle_extra_validator_codes": [],
+      "latency_ms_samples": [
+        667.27,
+        662.83,
+        573.34
+      ]
+    },
+    {
+      "case": "inter-state",
+      "layout": "skewed scan",
+      "fields_checked": 18,
+      "fields_matched": 14,
+      "field_errors": {
+        "document_type": {
+          "expected": "tax_invoice",
+          "observed": null,
+          "error": "missing"
+        },
+        "supplier_name": {
+          "expected": "Fictional Kestrel Bench QA",
+          "observed": null,
+          "error": "missing"
+        },
+        "supplier_gstin": {
+          "expected": "07ZZZZZ0202Z1ZO",
+          "observed": "07ZZZZZ0202Z1",
+          "error": "wrong"
+        },
+        "buyer_gstin": {
+          "expected": null,
+          "observed": null,
+          "error": "missing"
+        }
+      },
+      "expected_validator_codes": [],
+      "observed_validator_codes": [
+        "gstin_invalid"
+      ],
+      "missed_validator_codes": [],
+      "extra_validator_codes": [
+        "gstin_invalid"
+      ],
+      "oracle_missed_validator_codes": [],
+      "oracle_extra_validator_codes": [],
+      "latency_ms_samples": [
+        657.3,
+        626.36,
+        601.4
+      ]
+    },
+    {
+      "case": "incorrect-printed-values",
+      "layout": "clean digital",
+      "fields_checked": 19,
+      "fields_matched": 16,
+      "field_errors": {
+        "document_type": {
+          "expected": "tax_invoice",
+          "observed": null,
+          "error": "missing"
+        },
+        "supplier_name": {
+          "expected": "Fictional Juniper Bench QA",
+          "observed": null,
+          "error": "missing"
+        },
+        "buyer_gstin": {
+          "expected": null,
+          "observed": null,
+          "error": "missing"
+        }
+      },
+      "expected_validator_codes": [
+        "grand_total_mismatch",
+        "gstin_invalid",
+        "line_amount_mismatch",
+        "subtotal_mismatch"
+      ],
+      "observed_validator_codes": [
+        "grand_total_mismatch",
+        "gstin_invalid",
+        "line_amount_mismatch",
+        "subtotal_mismatch"
+      ],
+      "missed_validator_codes": [],
+      "extra_validator_codes": [],
+      "oracle_missed_validator_codes": [],
+      "oracle_extra_validator_codes": [],
+      "latency_ms_samples": [
+        707.87,
+        735.92,
+        648.08
+      ]
+    },
+    {
+      "case": "receipt-no-gstin",
+      "layout": "small grayscale scan",
+      "fields_checked": 17,
+      "fields_matched": 6,
+      "field_errors": {
+        "document_type": {
+          "expected": "receipt",
+          "observed": null,
+          "error": "missing"
+        },
+        "supplier_name": {
+          "expected": "Fictional Kite Bench QA",
+          "observed": null,
+          "error": "missing"
+        },
+        "supplier_gstin": {
+          "expected": null,
+          "observed": null,
+          "error": "missing"
+        },
+        "buyer_gstin": {
+          "expected": null,
+          "observed": null,
+          "error": "missing"
+        },
+        "detected_language": {
+          "expected": "en",
+          "observed": "hi",
+          "error": "wrong"
+        },
+        "line_items.0.description": {
+          "expected": "Print sleeve",
+          "observed": null,
+          "error": "missing"
+        },
+        "line_items.0.hsn_sac": {
+          "expected": null,
+          "observed": null,
+          "error": "missing"
+        },
+        "line_items.0.quantity": {
+          "expected": 2,
+          "observed": null,
+          "error": "missing"
+        },
+        "line_items.0.unit_price": {
+          "expected": 100,
+          "observed": null,
+          "error": "missing"
+        },
+        "line_items.0.amount": {
+          "expected": 200,
+          "observed": null,
+          "error": "missing"
+        },
+        "line_items.count": {
+          "expected": 1,
+          "observed": 0,
+          "error": "wrong"
+        }
+      },
+      "expected_validator_codes": [],
+      "observed_validator_codes": [],
+      "missed_validator_codes": [],
+      "extra_validator_codes": [],
+      "oracle_missed_validator_codes": [],
+      "oracle_extra_validator_codes": [],
+      "latency_ms_samples": [
+        559.86,
+        530.57,
+        504.12
+      ]
+    },
+    {
+      "case": "hindi",
+      "layout": "clean digital",
+      "fields_checked": 19,
+      "fields_matched": 10,
+      "field_errors": {
+        "invoice_date": {
+          "expected": "2026-04-09",
+          "observed": null,
+          "error": "missing"
+        },
+        "supplier_name": {
+          "expected": "काल्पनिक परीक्षण विक्रेता",
+          "observed": null,
+          "error": "missing"
+        },
+        "supplier_gstin": {
+          "expected": "09ZZZZZ0303Z1ZI",
+          "observed": "092ZZZZ0303Z1ZI",
+          "error": "wrong"
+        },
+        "line_items.0.description": {
+          "expected": "सूती थैला",
+          "observed": null,
+          "error": "missing"
+        },
+        "line_items.0.hsn_sac": {
+          "expected": "6305",
+          "observed": null,
+          "error": "missing"
+        },
+        "line_items.0.quantity": {
+          "expected": 4,
+          "observed": null,
+          "error": "missing"
+        },
+        "line_items.0.unit_price": {
+          "expected": 150,
+          "observed": null,
+          "error": "missing"
+        },
+        "line_items.0.amount": {
+          "expected": 600,
+          "observed": null,
+          "error": "missing"
+        },
+        "line_items.count": {
+          "expected": 1,
+          "observed": 0,
+          "error": "wrong"
+        }
+      },
+      "expected_validator_codes": [],
+      "observed_validator_codes": [
+        "gstin_invalid"
+      ],
+      "missed_validator_codes": [],
+      "extra_validator_codes": [
+        "gstin_invalid"
+      ],
+      "oracle_missed_validator_codes": [],
+      "oracle_extra_validator_codes": [],
+      "latency_ms_samples": [
+        832.71,
+        790.24,
+        870.14
+      ]
+    }
+  ]
+}
